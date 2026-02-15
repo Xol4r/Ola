@@ -1,0 +1,193 @@
+// --- Contador de tiempo ---
+const fechaInicio = new Date('2025-12-11T00:04:00'); // Fecha especial
+
+function actualizarContador() {
+    const ahora = new Date();
+    const diferencia = ahora - fechaInicio;
+    const dias = Math.floor(diferencia / (1000 * 60 * 60 * 24));
+    const horas = Math.floor((diferencia / (1000 * 60 * 60)) % 24);
+    const minutos = Math.floor((diferencia / 1000 / 60) % 60);
+    const segundos = Math.floor((diferencia / 1000) % 60);
+
+    const contadorElement = document.getElementById('contador');
+    if (contadorElement) {
+        contadorElement.innerHTML = 
+            `${dias} <small>días</small> ${horas} <small>horas</small> ${minutos} <small>minutos</small> ${segundos} <small>segundos</small>`;
+    }
+}
+setInterval(actualizarContador, 1000);
+actualizarContador();
+
+// --- Animación del Árbol de Corazones ---
+const canvas = document.getElementById('treeCanvas');
+const ctx = canvas.getContext('2d');
+
+function resizeCanvas() {
+    const container = document.querySelector('.canvas-container');
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = container.clientWidth * dpr;
+    canvas.height = container.clientHeight * dpr;
+    canvas.style.width = container.clientWidth + "px";
+    canvas.style.height = container.clientHeight + "px";
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.scale(dpr, dpr);
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+const hearts = [];
+const maxHearts = 300;
+let branchCount = 0;
+const maxBranches = 50;
+
+// --- Explosión de corazones ---
+let explosions = [];
+
+canvas.addEventListener('click', function(event) {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const mouseX = (event.clientX - rect.left) * dpr;
+    const mouseY = (event.clientY - rect.top) * dpr;
+    for (let i = hearts.length - 1; i >= 0; i--) {
+        const heart = hearts[i];
+        const dx = mouseX - heart.x;
+        const dy = mouseY - heart.y;
+        if (Math.sqrt(dx*dx + dy*dy) < heart.size) {
+            triggerExplosion(heart.x, heart.y, heart.size);
+            hearts.splice(i, 1);
+            break;
+        }
+    }
+});
+
+function triggerExplosion(x, y, size) {
+    const numParticles = 12;
+    for (let i = 0; i < numParticles; i++) {
+        const angle = (Math.PI * 2) * (i / numParticles);
+        explosions.push({
+            x: x,
+            y: y,
+            vx: Math.cos(angle) * (Math.random() * size / 3 + 1.5),
+            vy: Math.sin(angle) * (Math.random() * size / 3 + 1.5),
+            life: 16,
+            size: Math.random() * 3 + size/4,
+            color: Math.random() < 0.5 ? '#FF69B4' : '#FF0000'
+        });
+    }
+}
+
+// --- Dibujo de corazones ---
+function drawHeart(x, y, size, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.beginPath();
+    ctx.moveTo(0, size / 4);
+    ctx.bezierCurveTo(size / 2, -size / 2, size, 0, 0, size);
+    ctx.bezierCurveTo(-size, 0, -size / 2, -size / 2, 0, size / 4);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.restore();
+}
+
+// --- Dibujo del tronco ---
+function drawTrunk(x, y, length, thickness, angle, color) {
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    const endX = x + length * Math.sin(angle);
+    const endY = y - length * Math.cos(angle);
+    ctx.lineWidth = thickness;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = color;
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+    return { x: endX, y: endY, angle: angle };
+}
+
+// --- Dibujo de las ramas con corazones ---
+function drawBranch(x, y, length, thickness, angle, depth) {
+    if (depth > maxBranches) return;
+    const startX = x;
+    const startY = y;
+    const endX = x + length * Math.sin(angle);
+    const endY = y - length * Math.cos(angle);
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineWidth = thickness;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#8B4513';
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+
+    if (depth > 1 && hearts.length < maxHearts) {
+        const heartSize = Math.random() * 8 + 4;
+        const heartColor = Math.random() < 0.5 ? '#FF69B4' : '#FF0000';
+        hearts.push({ x: endX, y: endY, size: heartSize, color: heartColor, opacity: 0 });
+    }
+    if (depth < branchCount) {
+        drawBranch(endX, endY, length * 0.8, thickness * 0.8, angle - Math.PI / 6, depth + 1);
+        drawBranch(endX, endY, length * 0.8, thickness * 0.8, angle + Math.PI / 6, depth + 1);
+    }
+}
+
+// --- Animación principal ---
+function animateTree() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Tronco base
+    const trunkBaseX = canvas.width / 2;
+    const trunkBaseY = canvas.height - 20;
+    ctx.beginPath();
+    ctx.moveTo(trunkBaseX, trunkBaseY);
+    ctx.lineWidth = 15;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#8B4513';
+    ctx.lineTo(trunkBaseX, trunkBaseY - 80);
+    ctx.stroke();
+
+    // Ramas
+    drawBranch(trunkBaseX, trunkBaseY - 80, 50, 10, 0, 1);
+
+    // Corazones animados
+    hearts.forEach((heart, index) => {
+        if (heart.opacity < 1) heart.opacity += 0.02;
+        ctx.globalAlpha = heart.opacity;
+        drawHeart(heart.x, heart.y, heart.size, heart.color);
+        ctx.globalAlpha = 1;
+        heart.y -= Math.random() * 0.1;
+        heart.x += (Math.random() - 0.5) * 0.2;
+    });
+
+    // Crecimiento de ramas
+    if (branchCount < maxBranches) {
+        branchCount += 0.5;
+    } else {
+        if (hearts.length < maxHearts && Math.random() < 0.1) {
+            const randomBranchPointX = trunkBaseX + (Math.random() - 0.5) * (canvas.width / 3);
+            const randomBranchPointY = trunkBaseY - 80 - (Math.random() * (canvas.height / 1.5));
+            const heartSize = Math.random() * 8 + 4;
+            const heartColor = Math.random() < 0.5 ? '#FF69B4' : '#FF0000';
+            hearts.push({ x: randomBranchPointX, y: randomBranchPointY, size: heartSize, color: heartColor, opacity: 0 });
+        }
+    }
+
+    // --- Animar explosiones ---
+    for (let i = explosions.length - 1; i >= 0; i--) {
+        const p = explosions[i];
+        ctx.save();
+        ctx.globalAlpha = Math.max(p.life / 16, 0.05);
+        drawHeart(p.x, p.y, p.size, p.color);
+        ctx.globalAlpha = 1;
+        ctx.restore();
+
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 1;
+        if (p.life <= 0) {
+            explosions.splice(i, 1);
+        }
+    }
+
+    requestAnimationFrame(animateTree);
+}
+
+animateTree();
